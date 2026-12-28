@@ -43,9 +43,29 @@ def finite_difference(f, X, h = 1e-5):
     return J
 
 def f_dummy(x):
+    """
+    A simple function that computes the square of its input.
+    Parameters:
+        x : np.ndarray
+            The input array.
+    Returns:
+        np.ndarray
+            The output array where each element is the square of the corresponding input element.
+    """
     return x**2
 
 def f_coupled(x):
+    """
+    A coupled function that computes two outputs based on the input array.
+    Parameters:
+        x : np.ndarray
+            The input array of shape (2,).
+    Returns:
+        np.ndarray
+            The output array of shape (2,) where:
+            - The first element is the square of the first input element plus the second input element.
+            - The second element is the product of the two input elements.
+    """
     return np.array([
         x[0]**2 + x[1],
         x[0] * x[1]
