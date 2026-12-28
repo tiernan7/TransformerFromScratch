@@ -11,7 +11,7 @@ def model(request):
         TransformerConfig(
             n_layers=request.param,
             lookup={"A": 0, "C": 1, "G": 2, "U": 3},
-            rng=np.random.default_rng(42),
+            rng_seed=42,
         )
     )
 
@@ -48,4 +48,28 @@ def test_batched_forward_matches_forward_single(model, sequences):
     assert np.all(np.isfinite(batched_output))
     np.testing.assert_allclose(
         batched_output, individual_outputs, rtol=1e-10, atol=1e-12, equal_nan=False
+    )
+
+
+def test_attention_dimensions():
+    config = TransformerConfig(
+        d_model=64,
+        n_heads=8,
+        lookup={"A": 0, "C": 1, "G": 2, "U": 3},
+        rng_seed=42,
+    )
+
+    model = Transformer(config)
+
+    assert model.W_Q.shape == (1, 8, 64, 8)
+
+def test_initialization_reproducibility():
+    model_a = Transformer(TransformerConfig())
+    model_b = Transformer(TransformerConfig())
+
+
+
+    np.testing.assert_array_equal(
+        model_a.W_Q,
+        model_b.W_Q,
     )

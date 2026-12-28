@@ -16,9 +16,11 @@ class Transformer:
         self.d_k = config.d_k
         self.d_v = config.d_v
         self.d_ff = config.d_ff
-        self.rng = config.rng
+        self.rng_seed = config.rng_seed
+        self.rng = np.random.default_rng(self.rng_seed)
         self.initialize_weights()
         self.lookup = config.lookup
+        
 
     def initialize_weights(self):
         # Token embedding matrix
