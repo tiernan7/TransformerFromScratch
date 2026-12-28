@@ -17,7 +17,7 @@ def softmax_row(arr):
     return exp_arr / np.sum(exp_arr, axis=-1, keepdims=True)
 
 
-def layer_norm(x, gamma, beta, eps=1e-5):
+def layer_norm(x, gamma, beta, eps):
     mean = np.mean(x, axis=-1, keepdims=True)
     variance = np.var(x, axis=-1, keepdims=True)
     normalized_x = (x - mean) / np.sqrt(variance + eps)

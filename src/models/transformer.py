@@ -20,6 +20,7 @@ class Transformer:
         self.rng = np.random.default_rng(self.rng_seed)
         self.initialize_weights()
         self.lookup = config.lookup
+        self.eps = config.eps
         
 
     def initialize_weights(self):
@@ -81,31 +82,42 @@ class Transformer:
     def forward(self, seq):
         if isinstance(seq, str):
             seq = [seq]
-        
+        self.seq_len = len(seq[0])
         batch_size = len(seq)
+        self.batch_size = batch_size
         indices = np.stack([[self.lookup[base] for base in seq[i]] for i in range(batch_size)], axis = 0)
-        H = [self.E[indices] + self.D[:indices.shape[1]]]
+        self.H = [self.E[indices] + self.D[:indices.shape[1]]]
         for layer_i in range(self.n_layers):
-            H_i = H[-1]
+            H_i = self.H[-1]
             A_i = softmax_row(einsum('bij,hjk,hmk,blm->bhil', H_i, self.W_Q[layer_i], self.W_K[layer_i], H_i, optimize=True) / np.sqrt(self.d_k))
             heads_i = einsum('bhil,blk,hkm->bhim', A_i, H_i, self.W_V[layer_i], optimize=True)
             delta_H_i = heads_i.swapaxes(1, 2).reshape(batch_size, H_i.shape[1], self.n_heads * self.d_v) @ self.W_O[layer_i]
-            U = layer_norm(H_i + delta_H_i, self.gamma_1[layer_i], self.beta_1[layer_i])
+            U = layer_norm(H_i + delta_H_i, self.gamma_1[layer_i], self.beta_1[layer_i], eps=self.eps)
             delta_U = relu(U @ self.W_1[layer_i] + self.b_1[layer_i]) @ self.W_2[layer_i] + self.b_2[layer_i]
-            H_next = layer_norm(U + delta_U, self.gamma_2[layer_i], self.beta_2[layer_i])
-            H.append(H_next)
+            H_next = layer_norm(U + delta_U, self.gamma_2[layer_i], self.beta_2[layer_i], eps=self.eps)
+            self.H.append(H_next)
 
-        return H[-1]
+        return self.H[-1]
 
 
     def forward_single(self, seq):
         return self.forward([seq])[0]
 
-    def backward(self, loss):
-        """
-        Placeholder for backward pass implementation.
-        """
-        return NotImplementedError("Backward pass is not implemented yet.")    
+    def backward(self, G, Z_n):
+
+        sigma_n2 = np.sqrt(
+                    np.var(Z_n, axis=-1, keepdims=True) + self.eps
+                )
+        mu_n2 = np.mean(Z_n, axis=-1, keepdims=True)
+        Zhat_n = (Z_n - mu_n2) / sigma_n2
+        G_Zhat_n = G * self.gamma_2[-1][None, None, :]
+        # np.einsum('dab,b->dab', G, self.gamma_2[-1])
+
+        G_Z_n = (1.0 / sigma_n2) * (G_Zhat_n - np.mean(G_Zhat_n, axis=-1, keepdims=True) - Zhat_n * np.mean(G_Zhat_n * Zhat_n, axis=-1, keepdims=True))
+
+        G_gamma_2n = np.sum(G * Zhat_n, axis=(0, 1))
+        G_beta_2n = np.sum(G, axis=(0, 1))
 
 
- 
+        return G_Z_n, G_gamma_2n, G_beta_2n
+    

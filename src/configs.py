@@ -16,6 +16,7 @@ class TransformerConfig:
     d_v: int | None = None
 
     rng_seed: int = 42
+    eps: float = 1e-5
 
     def __post_init__(self):
         if self.d_k is None:

@@ -37,7 +37,7 @@ def test_forward_single_sequence(model):
     ids=["batch_of_one", "batch_of_two", "batch_of_three"],
 )
 
-def test_batched_forward_matches_forward_single(model, sequences):
+def test_batching_independence(model, sequences):
     batched_output = model.forward(sequences)
     individual_outputs = np.stack(
         [model.forward_single(seq) for seq in sequences], axis=0
