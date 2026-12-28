@@ -77,30 +77,14 @@ class Transformer:
         self.gamma_2 = np.ones((self.n_layers, self.d_model))
         self.beta_2 = np.zeros((self.n_layers, self.d_model))
 
-    def forward_single(self, seq):
-
-        indices = [self.lookup[base] for base in seq]
-        H = [self.E[indices] + self.D[:len(seq)]]
-
-        for layer_i in range(self.n_layers):
-            H_i = H[-1]
-            A_i = softmax_row(einsum('ij,hjk,hmk,lm->hil', H_i, self.W_Q[layer_i], self.W_K[layer_i], H_i, optimize=True) / np.sqrt(self.d_k))
-            heads_i = einsum('hil,lk,hkm->him', A_i, H_i, self.W_V[layer_i], optimize=True)
-            delta_H_i = heads_i.swapaxes(0, 1).reshape(H_i.shape[0], self.n_heads * self.d_v) @ self.W_O[layer_i]
-            U = layer_norm(H_i + delta_H_i, self.gamma_1[layer_i], self.beta_1[layer_i])
-            delta_U = relu(U @ self.W_1[layer_i] + self.b_1[layer_i]) @ self.W_2[layer_i] + self.b_2[layer_i]
-            H_next = layer_norm(U + delta_U, self.gamma_2[layer_i], self.beta_2[layer_i])
-            H.append(H_next)
-
-        return H[-1]
 
     def forward(self, seq):
         if isinstance(seq, str):
-            return np.array([self.forward_single(seq)])
+            seq = [seq]
         
         batch_size = len(seq)
         indices = np.stack([[self.lookup[base] for base in seq[i]] for i in range(batch_size)], axis = 0)
-        H = [np.stack([self.E[indices[i]] + self.D[:len(seq[i])] for i in range(batch_size)], axis = 0)]
+        H = [self.E[indices] + self.D[:indices.shape[1]]]
         for layer_i in range(self.n_layers):
             H_i = H[-1]
             A_i = softmax_row(einsum('bij,hjk,hmk,blm->bhil', H_i, self.W_Q[layer_i], self.W_K[layer_i], H_i, optimize=True) / np.sqrt(self.d_k))
@@ -112,7 +96,16 @@ class Transformer:
             H.append(H_next)
 
         return H[-1]
-            
+
+
+    def forward_single(self, seq):
+        return self.forward([seq])[0]
+
+    def backward(self, loss):
+        """
+        Placeholder for backward pass implementation.
+        """
+        return NotImplementedError("Backward pass is not implemented yet.")    
 
 
  
