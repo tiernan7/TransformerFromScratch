@@ -1,8 +1,16 @@
 import numpy as np
 from numpy import einsum
 
-from src.utils import *
+from src.utils import (
+    random_normal,
+    xavier_uniform
+)
 from src.configs import TransformerConfig
+from src.graph import Operand
+from src.operations import (
+    ReLU, 
+    layer_norm
+)
 
 
 class Transformer:
@@ -86,7 +94,7 @@ class Transformer:
         batch_size = len(seq)
         self.batch_size = batch_size
         indices = np.stack([[self.lookup[base] for base in seq[i]] for i in range(batch_size)], axis = 0)
-        self.H = [self.E[indices] + self.D[:indices.shape[1]]]
+        self.H = [Operand(self.E[indices] + self.D[:indices.shape[1]])]
         for layer_i in range(self.n_layers):
             H_i = self.H[-1]
             A_i = softmax_row(einsum('bij,hjk,hmk,blm->bhil', H_i, self.W_Q[layer_i], self.W_K[layer_i], H_i, optimize=True) / np.sqrt(self.d_k))
@@ -103,21 +111,10 @@ class Transformer:
     def forward_single(self, seq):
         return self.forward([seq])[0]
 
-    def backward(self, G, Z_n):
+    def backward(self, loss_grad: np.ndarray | None = None):
+        if loss_grad is None:
+            loss_grad = np.ones_like(self.H[-1].value)
 
-        sigma_n2 = np.sqrt(
-                    np.var(Z_n, axis=-1, keepdims=True) + self.eps
-                )
-        mu_n2 = np.mean(Z_n, axis=-1, keepdims=True)
-        Zhat_n = (Z_n - mu_n2) / sigma_n2
-        G_Zhat_n = G * self.gamma_2[-1][None, None, :]
-        # np.einsum('dab,b->dab', G, self.gamma_2[-1])
-
-        G_Z_n = (1.0 / sigma_n2) * (G_Zhat_n - np.mean(G_Zhat_n, axis=-1, keepdims=True) - Zhat_n * np.mean(G_Zhat_n * Zhat_n, axis=-1, keepdims=True))
-
-        G_gamma_2n = np.sum(G * Zhat_n, axis=(0, 1))
-        G_beta_2n = np.sum(G, axis=(0, 1))
-
-
-        return G_Z_n, G_gamma_2n, G_beta_2n
+        self.H[-1].grad =  loss_grad
+        self.H[-1].backward()
     

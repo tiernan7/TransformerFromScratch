@@ -5,6 +5,9 @@ from src.configs import TransformerConfig
 from src.models.transformer import Transformer
 from tests.gradient_utils import finite_difference, f_dummy, f_coupled
 from src.utils import layer_norm
+from src.operations import ReLU, layer_norm
+from src.graph import Operand, Operation
+from src import graph
 
 @pytest.fixture
 def model():
@@ -107,3 +110,30 @@ def test_layer_norm_backward(model, parameter):
     np.testing.assert_allclose(
     analytical[parameter], numerical, rtol=1e-5, atol=1e-8
     )
+
+@pytest.mark.parametrize(
+    "with_existing_gradients", [False, True], ids=["uninitialized", "existing"]
+)
+def test_zero_grad(with_existing_gradients):
+    A = Operand(np.array([[1.0, -2.0], [-3.0, 4.0]]))
+    gamma = Operand(np.array([1.0, 0.5]))
+    beta = Operand(np.array([0.0, 1.0]))
+    I = ReLU(A)
+    C = layer_norm(I, gamma, beta, eps=1e-5)
+
+    for node in (A, I, C):
+        assert node.grad is None
+
+    for node in (I, C):
+        assert isinstance(node.creator, graph.LayerNorm if node is C else graph.ReLU)
+
+    if with_existing_gradients:
+        for node in (A, I, C):
+            node.grad = np.full_like(node.value, 3.0)
+
+    C.zero_grad()
+
+    for node in (A, I, C):
+        np.testing.assert_array_equal(node.grad, np.zeros_like(node.value), strict=True)
+
+
